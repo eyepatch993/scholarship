@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Scholarships Map</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root {
+    --ink: #0d0d0d;
+    --paper: #f4f0e8;
+    --gold: #c9a84c;
+    --gold-light: #f0d98a;
+    --ocean: #3b7fc4;
+    --ocean-dark: #1a4a7a;
+    --accent: #e05c2a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+    padding: 3rem 1rem 1.2rem;
+  }
+  header::after {
+    content: '';
+    display: block;
+    width: 80px;
+    height: 3px;
+    background: var(--gold);
+    margin: 1rem auto 0;
+  }
+  .eyebrow {
+    font-size: 0.72rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--gold);
+    font-weight: 500;
+    margin-bottom: 0.45rem;
+  }
+  header h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.9rem, 5vw, 3.2rem);
+    font-weight: 900;
+    line-height: 1.1;
+  }
+  header h1 span { color: var(--ocean); }
+  header p {
+    margin-top: 0.7rem;
+    color: #666;
+    font-size: 0.95rem;
+    max-width: 480px;
+    margin-inline: auto;
+  }
+
+  /* ── MAP SECTION ── */
+  #map-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 1140px;
+    margin: 1.8rem auto 0;
+    padding: 0 0.5rem;
+  }
+
+  #map-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 12px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.13);
+    overflow: visible;
+  }
+
+  /* Ocean */
+  .ocean-fill {
+    fill: url(#oceanGrad);
+  }
+
+  /* Graticule (grid lines) */
+  .graticule {
+    fill: none;
+    stroke: rgba(255,255,255,0.18);
+    stroke-width: 0.4;
+  }
+
+  /* Country paths */
+  .country {
+    stroke: #fff;
+    stroke-width: 0.4;
+    stroke-linejoin: round;
+    transition: fill 0.22s ease;
+  }
+  .country.no-data { fill: #b8cfa0; }
+  .country.has-data { fill: #5fa832; cursor: pointer; }
+  .country.has-data:hover,
+  .country.has-data.touch-hover { fill: #3d8015; }
+
+  /* Borders between countries */
+  .country-border {
+    fill: none;
+    stroke: rgba(255,255,255,0.55);
+    stroke-width: 0.4;
+    pointer-events: none;
+  }
+
+  /* ── BUBBLES ── */
+  .bubble-g {
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .bubble-g .b-rect {
+    fill: #fff;
+    rx: 5; ry: 5;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.22));
+  }
+  .bubble-g .b-tail { fill: #fff; }
+  .bubble-g .b-num {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    fill: #1a4a7a;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    pointer-events: none;
+  }
+  .bubble-g .b-lbl {
+    font-family: 'DM Sans', sans-serif;
+    fill: #888;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    pointer-events: none;
+  }
+
+  /* hint */
+  #hint {
+    text-align: center;
+    font-size: 0.78rem;
+    color: #999;
+    margin: 0.6rem 0 0.3rem;
+    letter-spacing: 0.04em;
+  }
+  #hint strong { color: var(--gold); font-weight: 500; }
+
+  /* legend */
+  #legend {
+    display: flex;
+    justify-content: center;
+    gap: 1.4rem;
+    flex-wrap: wrap;
+    margin: 0.5rem auto 1.8rem;
+    font-size: 0.76rem;
+    color: #777;
+  }
+  .li { display: flex; align-items: center; gap: 0.38rem; }
+  .lsw {
+    width: 13px; height: 13px; border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+
+  /* ── SCHOLARSHIPS LIST ── */
+  #scholarships {
+    max-width: 900px;
+    margin: 0 auto 4rem;
+    padding: 0 1.5rem;
+  }
+  #scholarships h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.5rem, 3vw, 2rem);
+    margin-bottom: 0.25rem;
+  }
+  .section-sub { color: #999; font-size: 0.88rem; margin-bottom: 2rem; }
+
+  .country-block { margin-bottom: 2.4rem; scroll-margin-top: 90px; }
+  .country-block h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    border-left: 4px solid var(--gold);
+    padding-left: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+  .cnt-badge {
+    margin-left: auto;
+    background: var(--ocean);
+    color: #fff;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 0.12rem 0.5rem;
+    border-radius: 99px;
+  }
+
+  .s-list { list-style: none; display: grid; gap: 0.65rem; }
+  .s-list li {
+    background: #fff;
+    border-radius: 10px;
+    border: 1px solid #e8e2d8;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .s-list li:hover {
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    border-color: var(--gold-light);
+  }
+  .s-ico {
+    width: 34px; height: 34px; min-width: 34px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #1a4a7a, #3b7fc4);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.95rem;
+  }
+  .s-name { font-weight: 500; font-size: 0.9rem; margin-bottom: 0.12rem; }
+  .s-name a { color: var(--ink); text-decoration: none; border-bottom: 1px solid #e8d9b0; transition: border-color 0.15s; }
+  .s-name a:hover { border-color: var(--gold); color: var(--ocean-dark); }
+  .s-meta { font-size: 0.76rem; color: #999; }
+  .tag {
+    display: inline-block; background: #f0ece4; border-radius: 4px;
+    padding: 0.03rem 0.38rem; font-size: 0.68rem; color: #777; margin-left: 0.3rem;
+  }
+
+  /* floating back button */
+  #back-btn {
+    position: fixed; bottom: 1.5rem; right: 1.5rem;
+    background: var(--ocean-dark); color: #fff;
+    border: none; border-radius: 99px;
+    padding: 0.58rem 1.15rem;
+    font-family: 'DM Sans', sans-serif; font-size: 0.8rem; font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.22);
+    display: none; z-index: 200;
+    transition: background 0.2s;
+  }
+  #back-btn:hover { background: var(--ocean); }
+  #back-btn.show { display: block; }
+
+  .country-block.highlighted { animation: hl 1.8s ease forwards; }
+  @keyframes hl {
+    0%   { background: #fff8e5; border-radius: 10px; }
+    100% { background: transparent; }
+  }
+
+  @media (max-width: 600px) {
+    .s-list li { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">✦ Opportunities Worldwide</div>
+  <h1>Global <span>Scholarship</span> Explorer</h1>
+  <p>Hover over highlighted countries to preview, click to jump to the full scholarship list.</p>
+</header>
+
+<div id="map-wrap">
+  <svg id="map-svg" viewBox="0 0 960 500"></svg>
+</div>
+
+<div id="hint">🌍 <strong>Green countries</strong> have scholarships — hover to preview · click to explore</div>
+
+<div id="legend">
+  <div class="li"><div class="lsw" style="background:#5fa832"></div><span>Has scholarships</span></div>
+  <div class="li"><div class="lsw" style="background:#b8cfa0"></div><span>No data yet</span></div>
+  <div class="li"><div class="lsw" style="background:#5b9fd4;border:none"></div><span>Ocean</span></div>
+</div>
+
+<!-- SCHOLARSHIP LISTINGS -->
+<section id="scholarships">
+  <h2>Scholarship Directory</h2>
+  <p class="section-sub">Click any green country on the map to jump to its listings.</p>
+
+  <div class="country-block" id="list-840"><h3><span>🇺🇸</span> United States <span class="cnt-badge">4 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🎓</div><div><div class="s-name"><a href="https://www.fulbright.edu.pk/" target="_blank">Fulbright Foreign Student Program</a></div><div class="s-meta">Graduate degrees & research · Full funding available <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🏛️</div><div><div class="s-name"><a href="https://www.rhodesscholar.org/" target="_blank">Rhodes Scholarship</a></div><div class="s-meta">Postgraduate study at Oxford · Highly competitive <span class="tag">Postgrad</span></div></div></li>
+    <li><div class="s-ico">🔬</div><div><div class="s-name"><a href="https://www.hertzfoundation.org/" target="_blank">Hertz Fellowship</a></div><div class="s-meta">STEM PhD students · Up to 5 years support <span class="tag">STEM</span></div></div></li>
+    <li><div class="s-ico">🌐</div><div><div class="s-name"><a href="https://www.humphreyfellowship.org/" target="_blank">Hubert H. Humphrey Fellowship</a></div><div class="s-meta">Mid-career professionals · Non-degree program <span class="tag">Professional</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-124"><h3><span>🇨🇦</span> Canada <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🍁</div><div><div class="s-name"><a href="https://www.vanier.gc.ca/en/home-accueil.html" target="_blank">Vanier Canada Graduate Scholarships</a></div><div class="s-meta">Doctoral students · $50,000/year for 3 years <span class="tag">PhD</span></div></div></li>
+    <li><div class="s-ico">🔭</div><div><div class="s-name"><a href="https://banting.fellowships-bourses.gc.ca/en/home-accueil.html" target="_blank">Banting Postdoctoral Fellowship</a></div><div class="s-meta">Postdoctoral research · $70,000/year <span class="tag">Research</span></div></div></li>
+    <li><div class="s-ico">🌍</div><div><div class="s-name"><a href="https://www.scholarships.gc.ca/" target="_blank">NSERC / SSHRC CGS-Master's</a></div><div class="s-meta">Master's in sciences & social sciences <span class="tag">Master's</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-076"><h3><span>🇧🇷</span> Brazil <span class="cnt-badge">2 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🌿</div><div><div class="s-name"><a href="https://www.gov.br/cnpq/pt-br" target="_blank">CNPq Research Fellowships</a></div><div class="s-meta">National Council for Scientific Development <span class="tag">Research</span></div></div></li>
+    <li><div class="s-ico">📖</div><div><div class="s-name"><a href="https://www.capes.gov.br/" target="_blank">CAPES Scholarships</a></div><div class="s-meta">Graduate education · Domestic & international <span class="tag">Postgrad</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-826"><h3><span>🇬🇧</span> United Kingdom <span class="cnt-badge">4 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🎓</div><div><div class="s-name"><a href="https://www.chevening.org/" target="_blank">Chevening Scholarships</a></div><div class="s-meta">Master's at UK universities · UK govt funded <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🏅</div><div><div class="s-name"><a href="https://www.commonwealthscholarship.ac.uk/" target="_blank">Commonwealth Scholarships</a></div><div class="s-meta">Commonwealth citizens · PhD & split-site <span class="tag">Commonwealth</span></div></div></li>
+    <li><div class="s-ico">🔬</div><div><div class="s-name"><a href="https://www.marshallscholarship.org/" target="_blank">Marshall Scholarship</a></div><div class="s-meta">US graduates · Postgrad study in the UK <span class="tag">US Citizens</span></div></div></li>
+    <li><div class="s-ico">📚</div><div><div class="s-name"><a href="https://www.gatesscholar.org/" target="_blank">Gates Cambridge Scholarship</a></div><div class="s-meta">Postgrad at University of Cambridge · Full cost <span class="tag">Cambridge</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-250"><h3><span>🇫🇷</span> France <span class="cnt-badge">2 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🗼</div><div><div class="s-name"><a href="https://www.campusfrance.org/en/eiffel-excellence-scholarship-program" target="_blank">Eiffel Excellence Scholarship</a></div><div class="s-meta">Master's & PhD · French Ministry of Europe <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🎭</div><div><div class="s-name"><a href="https://www.institutfrancais.com/en/" target="_blank">Institut Français Grants</a></div><div class="s-meta">Arts, culture & research residencies in France <span class="tag">Arts</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-276"><h3><span>🇩🇪</span> Germany <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🏫</div><div><div class="s-name"><a href="https://www.daad.de/en/" target="_blank">DAAD Scholarships</a></div><div class="s-meta">All study levels · One of world's largest scholarship orgs <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🔭</div><div><div class="s-name"><a href="https://www.humboldt-foundation.de/" target="_blank">Alexander von Humboldt Fellowship</a></div><div class="s-meta">Postdoctoral & experienced researchers <span class="tag">Research</span></div></div></li>
+    <li><div class="s-ico">💡</div><div><div class="s-name"><a href="https://www.studienstiftung.de/en/" target="_blank">Studienstiftung des deutschen Volkes</a></div><div class="s-meta">High-achieving students · All levels <span class="tag">Merit</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-643"><h3><span>🇷🇺</span> Russia <span class="cnt-badge">2 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🏛️</div><div><div class="s-name"><a href="https://russia.study/en" target="_blank">Russian Government Scholarship</a></div><div class="s-meta">All degree levels · 15,000 seats/year for internationals <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🔬</div><div><div class="s-name"><a href="https://openscholar.hse.ru/en/" target="_blank">HSE University Merit Scholarships</a></div><div class="s-meta">Bachelor's & Master's at HSE Moscow/SPb <span class="tag">Merit</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-356"><h3><span>🇮🇳</span> India <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🏅</div><div><div class="s-name"><a href="https://www.iccr.gov.in/content/iccr-scholarships" target="_blank">ICCR Scholarships</a></div><div class="s-meta">Indian Council for Cultural Relations · Many countries eligible <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🔬</div><div><div class="s-name"><a href="https://www.indiasciencefestival.org/" target="_blank">DST INSPIRE Fellowship</a></div><div class="s-meta">Science & technology doctoral research <span class="tag">STEM</span></div></div></li>
+    <li><div class="s-ico">🌐</div><div><div class="s-name"><a href="https://www.ugc.gov.in/" target="_blank">National Fellowship for OBC (UGC)</a></div><div class="s-meta">M.Phil & PhD for OBC students in India <span class="tag">Domestic</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-156"><h3><span>🇨🇳</span> China <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🐉</div><div><div class="s-name"><a href="https://www.campuschina.org/" target="_blank">Chinese Government Scholarship (CSC)</a></div><div class="s-meta">All levels · Full & partial funding available <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🌸</div><div><div class="s-name"><a href="https://www.bjscholarship.org/" target="_blank">Beijing Government Scholarship</a></div><div class="s-meta">Study in Beijing universities <span class="tag">Undergraduate</span></div></div></li>
+    <li><div class="s-ico">🔭</div><div><div class="s-name"><a href="https://ic.sjtu.edu.cn/en/scholarship/" target="_blank">SJTU Scholarship</a></div><div class="s-meta">Shanghai Jiao Tong University · Merit-based <span class="tag">Merit</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-392"><h3><span>🇯🇵</span> Japan <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">⛩️</div><div><div class="s-name"><a href="https://www.mext.go.jp/en/" target="_blank">MEXT Scholarship</a></div><div class="s-meta">Japanese government · Undergrad, Master's, PhD, Research <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🌸</div><div><div class="s-name"><a href="https://www.jasso.or.jp/en/" target="_blank">JASSO Scholarships</a></div><div class="s-meta">Japan Student Services Organization · Various programs <span class="tag">Need-based</span></div></div></li>
+    <li><div class="s-ico">🏮</div><div><div class="s-name"><a href="https://www.rotary.org/en/our-programs/scholarships" target="_blank">Rotary Peace Fellowship (Japan)</a></div><div class="s-meta">Peace studies at ICU Tokyo · Master's <span class="tag">Peace</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-036"><h3><span>🇦🇺</span> Australia <span class="cnt-badge">3 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🦘</div><div><div class="s-name"><a href="https://www.dfat.gov.au/people-to-people/australia-awards" target="_blank">Australia Awards Scholarships</a></div><div class="s-meta">Developing countries · Master's & PhD <span class="tag">International</span></div></div></li>
+    <li><div class="s-ico">🔬</div><div><div class="s-name"><a href="https://www.rtp.edu.au/" target="_blank">Research Training Program (RTP)</a></div><div class="s-meta">Domestic & international PhD students <span class="tag">Research</span></div></div></li>
+    <li><div class="s-ico">🌏</div><div><div class="s-name"><a href="https://www.endeavour.dese.gov.au/" target="_blank">Endeavour Postgraduate Scholarship</a></div><div class="s-meta">Inbound & outbound · Merit-based <span class="tag">Merit</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-566"><h3><span>🇳🇬</span> Nigeria <span class="cnt-badge">2 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🌍</div><div><div class="s-name"><a href="https://www.scholarship.edu.ng/" target="_blank">FGN Bilateral Education Agreement</a></div><div class="s-meta">Federal government · Study abroad in partner countries <span class="tag">Government</span></div></div></li>
+    <li><div class="s-ico">💎</div><div><div class="s-name"><a href="https://www.tonbolivierscholarships.org/" target="_blank">Tonbolivier Scholarship Fund</a></div><div class="s-meta">Undergraduate Nigerians · Merit & need-based <span class="tag">Undergraduate</span></div></div></li>
+  </ul></div>
+
+  <div class="country-block" id="list-710"><h3><span>🇿🇦</span> South Africa <span class="cnt-badge">2 scholarships</span></h3><ul class="s-list">
+    <li><div class="s-ico">🦁</div><div><div class="s-name"><a href="https://www.nrf.ac.za/" target="_blank">NRF Bursaries & Fellowships</a></div><div class="s-meta">National Research Foundation · Postgrad research <span class="tag">Research</span></div></div></li>
+    <li><div class="s-ico">🌺</div><div><div class="s-name"><a href="https://www.nsfas.org.za/" target="_blank">NSFAS Bursary</a></div><div class="s-meta">National Student Financial Aid Scheme · Undergrad <span class="tag">Need-based</span></div></div></li>
+  </ul></div>
+</section>
+
+<button id="back-btn" onclick="backToMap()">↑ Back to Map</button>
+
+<script>
+// ── Scholarship data keyed by ISO numeric country code (as string, zero-padded)
+const scholarships = {
+  '840': { count: 4, label: 'USA' },
+  '124': { count: 3, label: 'Canada' },
+  '076': { count: 2, label: 'Brazil' },
+  '826': { count: 4, label: 'United Kingdom' },
+  '250': { count: 2, label: 'France' },
+  '276': { count: 3, label: 'Germany' },
+  '643': { count: 2, label: 'Russia' },
+  '356': { count: 3, label: 'India' },
+  '156': { count: 3, label: 'China' },
+  '392': { count: 3, label: 'Japan' },
+  '036': { count: 3, label: 'Australia' },
+  '566': { count: 2, label: 'Nigeria' },
+  '710': { count: 2, label: 'South Africa' },
+};
+
+const W = 960, H = 500;
+const svg = d3.select('#map-svg')
+  .attr('viewBox', `0 0 ${W} ${H}`);
+
+// Ocean gradient
+const defs = svg.append('defs');
+const og = defs.append('linearGradient')
+  .attr('id','oceanGrad').attr('x1','0%').attr('y1','0%').attr('x2','0%').attr('y2','100%');
+og.append('stop').attr('offset','0%').attr('stop-color','#4a9fd4');
+og.append('stop').attr('offset','100%').attr('stop-color','#2e6fa3');
+
+// Subtle noise texture for land
+const filt = defs.append('filter').attr('id','landTex');
+filt.append('feTurbulence').attr('type','fractalNoise').attr('baseFrequency','0.65').attr('numOctaves','3').attr('stitchTiles','stitch');
+filt.append('feColorMatrix').attr('type','saturate').attr('values','0');
+const comp = defs.append('filter').attr('id','landBlend');
+
+// Ocean background
+svg.append('rect').attr('width',W).attr('height',H).attr('fill','url(#oceanGrad)');
+
+// Projection — Natural Earth looks great for world maps
+const projection = d3.geoNaturalEarth1()
+  .scale(153)
+  .translate([W/2, H/2]);
+
+const path = d3.geoPath().projection(projection);
+
+// Graticule
+const graticule = d3.geoGraticule()();
+svg.append('path').datum(graticule)
+  .attr('class','graticule')
+  .attr('d', path);
+
+// Sphere outline
+svg.append('path')
+  .datum({type:'Sphere'})
+  .attr('d', path)
+  .attr('fill','none')
+  .attr('stroke','rgba(255,255,255,0.4)')
+  .attr('stroke-width', 0.8);
+
+// Bubbles layer (will be populated after countries)
+const bubblesG = svg.append('g').attr('id','bubbles');
+
+// Load world topojson from CDN
+const TOPO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+// We'll use d3-fetch + topojson
+const topoScript = document.createElement('script');
+topoScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js';
+topoScript.onload = loadMap;
+document.head.appendChild(topoScript);
+
+function loadMap() {
+  d3.json(TOPO_URL).then(world => {
+    const countries = topojson.feature(world, world.objects.countries);
+    const borders   = topojson.mesh(world, world.objects.countries, (a,b) => a !== b);
+
+    // Draw countries
+    svg.insert('g', '#bubbles')
+      .selectAll('path')
+      .data(countries.features)
+      .join('path')
+        .attr('class', d => {
+          const id = String(d.id).padStart(3,'0');
+          return 'country ' + (scholarships[id] ? 'has-data' : 'no-data');
+        })
+        .attr('d', path)
+        .on('mouseenter', function(event, d) {
+          const id = String(d.id).padStart(3,'0');
+          if (!scholarships[id]) return;
+          expandBubble(id);
+        })
+        .on('mouseleave', function(event, d) {
+          const id = String(d.id).padStart(3,'0');
+          if (!scholarships[id]) return;
+          collapseBubble(id);
+        })
+        .on('click', function(event, d) {
+          const id = String(d.id).padStart(3,'0');
+          if (!scholarships[id]) return;
+          navigateTo(id);
+        })
+        .on('touchstart', function(event, d) {
+          event.preventDefault();
+          const id = String(d.id).padStart(3,'0');
+          if (!scholarships[id]) return;
+          const el = d3.select(this);
+          if (el.classed('touch-hover')) {
+            navigateTo(id);
+          } else {
+            svg.selectAll('.country.touch-hover').classed('touch-hover', false);
+            el.classed('touch-hover', true);
+            expandBubble(id);
+          }
+        }, {passive: false});
+
+    // Draw borders
+    svg.insert('path', '#bubbles')
+      .datum(borders)
+      .attr('class','country-border')
+      .attr('d', path);
+
+    // Build bubbles
+    buildBubbles(countries.features);
+  });
+}
+
+// ── Compute centroid for each country with data and build bubble SVG
+function buildBubbles(features) {
+  features.forEach(d => {
+    const id = String(d.id).padStart(3,'0');
+    if (!scholarships[id]) return;
+    const data = scholarships[id];
+
+    // Get centroid
+    let centroid;
+    try { centroid = path.centroid(d); }
+    catch(e) { return; }
+    if (!centroid || isNaN(centroid[0])) return;
+
+    const [cx, cy] = centroid;
+    const bw = 38, bh = 24, tailH = 7, br = 5;
+    const bx = cx - bw/2, by = cy - bh - tailH - 4;
+
+    const g = bubblesG.append('g')
+      .attr('class','bubble-g')
+      .attr('id', `bbl-${id}`)
+      .attr('transform-origin', `${cx}px ${cy - 4}px`)
+      .style('opacity','1')
+      .style('transform','scale(1)');
+
+    // Shadow filter per bubble
+    const fid = `shad-${id}`;
+    if (!defs.select(`#${fid}`).node()) {
+      const f = defs.append('filter').attr('id', fid)
+        .attr('x','-40%').attr('y','-40%').attr('width','180%').attr('height','180%');
+      f.append('feDropShadow')
+        .attr('dx',0).attr('dy',2).attr('stdDeviation',3)
+        .attr('flood-color','rgba(0,0,0,0.25)');
+    }
+
+    // Tail
+    g.append('polygon')
+      .attr('class','b-tail')
+      .attr('points', `${cx-5},${by+bh} ${cx+5},${by+bh} ${cx},${by+bh+tailH}`)
+      .attr('filter', `url(#${fid})`);
+
+    // Rect
+    g.append('rect')
+      .attr('x', bx).attr('y', by)
+      .attr('width', bw).attr('height', bh)
+      .attr('rx', br).attr('ry', br)
+      .attr('fill','#fff')
+      .attr('filter', `url(#${fid})`);
+
+    // Count
+    g.append('text')
+      .attr('class','b-num')
+      .attr('x', cx).attr('y', by + bh*0.38)
+      .attr('font-size', '10px')
+      .text(data.count);
+
+    // Label
+    g.append('text')
+      .attr('class','b-lbl')
+      .attr('x', cx).attr('y', by + bh*0.78)
+      .attr('font-size', '5.5px')
+      .text('scholarships');
+  });
+}
+
+function expandBubble(id) {
+  const b = d3.select(`#bbl-${id}`);
+  if (b.empty()) return;
+  b.transition().duration(180)
+    .style('transform','scale(1.35)')
+    .style('filter','brightness(1.05)');
+}
+function collapseBubble(id) {
+  const b = d3.select(`#bbl-${id}`);
+  if (b.empty()) return;
+  b.transition().duration(180)
+    .style('transform','scale(1)')
+    .style('filter','none');
+}
+function navigateTo(id) {
+  const target = document.getElementById(`list-${id}`);
+  if (!target) return;
+  document.querySelectorAll('.country-block').forEach(b => b.classList.remove('highlighted'));
+  target.classList.add('highlighted');
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('back-btn').classList.add('show');
+}
+function backToMap() {
+  document.getElementById('map-wrap').scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('back-btn').classList.remove('show');
+}
+
+// Show back button when scrolled past map
+const mapEl = document.getElementById('map-wrap');
+const obs = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting && window.scrollY > mapEl.offsetTop + mapEl.offsetHeight)
+    document.getElementById('back-btn').classList.add('show');
+  else if (e.isIntersecting)
+    document.getElementById('back-btn').classList.remove('show');
+}, {threshold: 0});
+obs.observe(mapEl);
+</script>
+</body>
+</html>
